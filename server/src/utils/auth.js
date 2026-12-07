@@ -74,18 +74,33 @@ export function verifyToken(token) {
   return jwt.verify(token, secret);
 }
 
+const VALID_SAME_SITE = ['lax', 'strict', 'none'];
+
 /**
  * Cookie options for setting/clearing secure HTTP-only auth token cookie.
  * @returns {import('express').CookieOptions}
  */
 export function getAuthCookieOptions() {
   const isProduction = process.env.NODE_ENV === 'production';
+  const rawSameSite = process.env.COOKIE_SAME_SITE?.trim().toLowerCase();
+
+  if (rawSameSite && !VALID_SAME_SITE.includes(rawSameSite)) {
+    throw new Error(
+      `Invalid COOKIE_SAME_SITE "${process.env.COOKIE_SAME_SITE}". Must be one of: ${VALID_SAME_SITE.join(', ')}.`,
+    );
+  }
+
+  const sameSite = rawSameSite || (isProduction ? 'none' : 'lax');
+  const secure = isProduction || sameSite === 'none';
+  const domain = process.env.COOKIE_DOMAIN?.trim();
+
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? 'strict' : 'lax',
+    secure,
+    sameSite,
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     path: '/',
+    ...(domain ? { domain } : {}),
   };
 }
 

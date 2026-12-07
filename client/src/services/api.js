@@ -2,7 +2,8 @@
  * Lightweight API client with HTTP-only cookie support and CSRF headers.
  */
 
-const API_BASE = '/api/v1';
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = rawApiUrl ? `${rawApiUrl}/api/v1` : '/api/v1';
 
 /**
  * Execute an API fetch request.

@@ -8,8 +8,23 @@ import { io } from 'socket.io-client';
  * @returns {import('socket.io-client').Socket}
  */
 export function createStudentSocket(participantToken) {
-  // Uses same host origin through Vite proxy / backend port
-  const socket = io('/', {
+  const configuredUrl = (
+    import.meta.env.VITE_SOCKET_URL ||
+    import.meta.env.VITE_API_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (import.meta.env.PROD && !configuredUrl) {
+    throw new Error(
+      'Socket.IO configuration error: VITE_SOCKET_URL or VITE_API_URL must be set in production.',
+    );
+  }
+
+  const socketUrl = configuredUrl || '/';
+
+  const socket = io(socketUrl, {
     auth: {
       participantToken,
     },

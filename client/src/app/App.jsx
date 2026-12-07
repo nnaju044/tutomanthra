@@ -156,10 +156,6 @@ function AppContent() {
         );
       case 'textbooks':
         return <TextbooksPage initialSubjectId={navigationParams.subjectId} />;
-      case 'textbooks':
-        return (
-          <TextbooksPage initialSubjectId={navigationParams.subjectId} />
-        );
       case 'sessions':
         return (
           <SessionsPage
