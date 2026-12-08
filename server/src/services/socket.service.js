@@ -33,14 +33,20 @@ const redisCache =
  * @returns {Promise<boolean>}
  */
 export async function attachRedisAdapter(io) {
-  const redisUrl = process.env.REDIS_URL?.trim();
+  const rawRedisUrl = (
+    process.env.REDIS_URL ||
+    process.env.UPSTASH_REDIS_URL ||
+    ''
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
   const requiresRedis =
     process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
 
-  if (!redisUrl) {
+  if (!rawRedisUrl) {
     if (requiresRedis) {
       throw new Error(
-        'FATAL: REDIS_URL environment variable is required for Socket.IO cross-instance broadcasts on Vercel.',
+        'FATAL: REDIS_URL or UPSTASH_REDIS_URL environment variable is required for Socket.IO cross-instance broadcasts on Vercel.',
       );
     }
     console.warn(
@@ -48,6 +54,23 @@ export async function attachRedisAdapter(io) {
     );
     return false;
   }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawRedisUrl);
+  } catch {
+    throw new Error(
+      'Invalid Redis URL configuration. Expected a valid redis:// or rediss:// URL.',
+    );
+  }
+
+  if (parsedUrl.protocol !== 'redis:' && parsedUrl.protocol !== 'rediss:') {
+    throw new Error(
+      'Invalid Redis URL protocol. Expected redis:// or rediss://.',
+    );
+  }
+
+  const redisUrl = parsedUrl.toString();
 
   if (redisCache.adapterAttached && redisCache.pubClient?.isOpen) {
     return true;

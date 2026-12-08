@@ -2,10 +2,7 @@ import http from 'node:http';
 import { app } from '../server/src/app.js';
 import { getJwtSecret } from '../server/src/utils/auth.js';
 import { connectDatabase } from '../server/src/config/database.js';
-import {
-  initializeSocketServer,
-  getSocketReadyPromise,
-} from '../server/src/services/socket.service.js';
+import { initializeSocketServer } from '../server/src/services/socket.service.js';
 
 getJwtSecret();
 
@@ -19,10 +16,7 @@ let readyPromise = null;
 
 function ensureReady() {
   if (!readyPromise) {
-    readyPromise = Promise.all([
-      connectDatabase(),
-      getSocketReadyPromise(),
-    ]).catch((err) => {
+    readyPromise = connectDatabase().catch((err) => {
       readyPromise = null;
       throw err;
     });
