@@ -95,7 +95,8 @@ export default function TeachersPage() {
 
   const handleToggleStatus = async (teacher) => {
     try {
-      await apiRequest(`/admin/teachers/${teacher._id}/status`, {
+      const teacherId = teacher.id || teacher._id;
+      await apiRequest(`/admin/teachers/${teacherId}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ isActive: !teacher.isActive }),
       });
@@ -119,9 +120,10 @@ export default function TeachersPage() {
     setResetError(null);
 
     try {
-      await apiRequest(`/admin/teachers/${teacherToReset._id}/reset-password`, {
+      const teacherId = teacherToReset.id || teacherToReset._id;
+      await apiRequest(`/admin/teachers/${teacherId}/reset-password`, {
         method: 'POST',
-        body: JSON.stringify({ newPassword }),
+        body: JSON.stringify({ password: newPassword }),
       });
       setResetModalOpen(false);
       alert(`Password successfully updated for ${teacherToReset.name}`);
@@ -217,7 +219,7 @@ export default function TeachersPage() {
               <tbody className="divide-y divide-gray-100 text-xs text-[#292929]">
                 {teachers.map((item) => (
                   <tr
-                    key={item._id}
+                    key={item.id || item._id}
                     className="hover:bg-[#FFFCE1]/20 transition-colors"
                   >
                     <td className="py-3.5 px-4">
@@ -267,10 +269,11 @@ export default function TeachersPage() {
                               ? 'Deactivate Teacher'
                               : 'Activate Teacher'
                           }
-                          className={`p-1.5 rounded-lg transition-colors ${item.isActive
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            item.isActive
                               ? 'text-emerald-700 hover:bg-emerald-50'
                               : 'text-gray-400 hover:bg-gray-100'
-                            }`}
+                          }`}
                         >
                           <span className="material-symbols-outlined text-base">
                             {item.isActive ? 'toggle_on' : 'toggle_off'}
@@ -341,6 +344,7 @@ export default function TeachersPage() {
                 type={showCreatePassword ? 'text' : 'password'}
                 required
                 minLength={8}
+                autoComplete="new-password"
                 placeholder="At least 8 characters"
                 value={formData.password}
                 onChange={(e) =>
@@ -407,9 +411,12 @@ export default function TeachersPage() {
             </label>
             <div className="relative">
               <input
+                id="reset-teacher-password"
+                name="new-password"
                 type={showResetPassword ? 'text' : 'password'}
                 required
                 minLength={8}
+                autoComplete="new-password"
                 placeholder="Minimum 8 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
