@@ -22,6 +22,7 @@ export default function TeachersPage() {
   });
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
 
   // Password Reset Modal State
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -29,6 +30,7 @@ export default function TeachersPage() {
   const [newPassword, setNewPassword] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState(null);
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   const fetchTeachers = async () => {
     try {
@@ -265,11 +267,10 @@ export default function TeachersPage() {
                               ? 'Deactivate Teacher'
                               : 'Activate Teacher'
                           }
-                          className={`p-1.5 rounded-lg transition-colors ${
-                            item.isActive
+                          className={`p-1.5 rounded-lg transition-colors ${item.isActive
                               ? 'text-emerald-700 hover:bg-emerald-50'
                               : 'text-gray-400 hover:bg-gray-100'
-                          }`}
+                            }`}
                         >
                           <span className="material-symbols-outlined text-base">
                             {item.isActive ? 'toggle_on' : 'toggle_off'}
@@ -335,17 +336,31 @@ export default function TeachersPage() {
             <label className="block text-xs font-bold text-gray-700 mb-1">
               Temporary Password <span className="text-red-500">*</span>
             </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              placeholder="At least 8 characters"
-              value={formData.password}
-              onChange={(e) =>
-                setFormData({ ...formData, password: e.target.value })
-              }
-              className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs focus:bg-white focus:outline-none focus:border-[#FFBE91]"
-            />
+            <div className="relative">
+              <input
+                type={showCreatePassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                placeholder="At least 8 characters"
+                value={formData.password}
+                onChange={(e) =>
+                  setFormData({ ...formData, password: e.target.value })
+                }
+                className="w-full px-3 py-2 pr-9 rounded-xl bg-gray-50 border border-gray-200 text-xs focus:bg-white focus:outline-none focus:border-[#FFBE91]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCreatePassword((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-0.5 cursor-pointer"
+                aria-label={
+                  showCreatePassword ? 'Hide password' : 'Show password'
+                }
+              >
+                <span className="material-symbols-outlined text-base">
+                  {showCreatePassword ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#FFDDB0]/40">
@@ -390,15 +405,29 @@ export default function TeachersPage() {
             <label className="block text-xs font-bold text-gray-700 mb-1">
               New Password <span className="text-red-500">*</span>
             </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              placeholder="Minimum 8 characters"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs focus:bg-white focus:outline-none focus:border-[#FFBE91]"
-            />
+            <div className="relative">
+              <input
+                type={showResetPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                placeholder="Minimum 8 characters"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3 py-2 pr-9 rounded-xl bg-gray-50 border border-gray-200 text-xs focus:bg-white focus:outline-none focus:border-[#FFBE91]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPassword((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-0.5 cursor-pointer"
+                aria-label={
+                  showResetPassword ? 'Hide password' : 'Show password'
+                }
+              >
+                <span className="material-symbols-outlined text-base">
+                  {showResetPassword ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#FFDDB0]/40">
