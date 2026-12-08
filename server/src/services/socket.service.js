@@ -1,4 +1,6 @@
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { createClient } from 'redis';
 import mongoose from 'mongoose';
 import cookie from 'cookie';
 import { ClassroomModel } from '../models/classroom.model.js';
@@ -10,8 +12,125 @@ import {
   getAllowedOrigins,
   AUTH_COOKIE_NAME,
 } from '../middleware/auth.middleware.js';
+import { connectDatabase } from '../config/database.js';
 
 let ioInstance = null;
+
+const redisCache =
+  globalThis.__tutomanthraRedisCache ||
+  (globalThis.__tutomanthraRedisCache = {
+    pubClient: null,
+    subClient: null,
+    adapterPromise: null,
+    adapterAttached: false,
+  });
+
+/**
+ * Attaches the Redis pub/sub adapter to Socket.IO for cross-instance broadcasts.
+ * Shares clients safely across warm invocations and fails clearly in production/Vercel if REDIS_URL is missing.
+ *
+ * @param {Server} io
+ * @returns {Promise<boolean>}
+ */
+export async function attachRedisAdapter(io) {
+  const redisUrl = process.env.REDIS_URL?.trim();
+  const requiresRedis =
+    process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+
+  if (!redisUrl) {
+    if (requiresRedis) {
+      throw new Error(
+        'FATAL: REDIS_URL environment variable is required for Socket.IO cross-instance broadcasts on Vercel.',
+      );
+    }
+    console.warn(
+      'Socket.IO: REDIS_URL not set; using in-memory adapter (local development only).',
+    );
+    return false;
+  }
+
+  if (redisCache.adapterAttached && redisCache.pubClient?.isOpen) {
+    return true;
+  }
+
+  if (!redisCache.adapterPromise) {
+    redisCache.adapterPromise = (async () => {
+      try {
+        if (!redisCache.pubClient) {
+          redisCache.pubClient = createClient({
+            url: redisUrl,
+            socket: {
+              connectTimeout: 5000,
+              reconnectStrategy: (retries) => {
+                if (retries >= 3) {
+                  return new Error('Redis connection failed after 3 retries.');
+                }
+                return Math.min((retries + 1) * 200, 1000);
+              },
+            },
+          });
+          redisCache.subClient = redisCache.pubClient.duplicate();
+
+          redisCache.pubClient.on('error', (err) => {
+            console.error('Redis Pub Client error:', err.message);
+          });
+          redisCache.subClient.on('error', (err) => {
+            console.error('Redis Sub Client error:', err.message);
+          });
+        }
+
+        const connectPromises = [];
+        if (!redisCache.pubClient.isOpen) {
+          connectPromises.push(redisCache.pubClient.connect());
+        }
+        if (!redisCache.subClient.isOpen) {
+          connectPromises.push(redisCache.subClient.connect());
+        }
+        if (connectPromises.length > 0) {
+          await Promise.all(connectPromises);
+        }
+
+        if (!redisCache.adapterAttached && typeof io?.adapter === 'function') {
+          io.adapter(createAdapter(redisCache.pubClient, redisCache.subClient));
+          redisCache.adapterAttached = true;
+          console.log('Socket.IO Redis adapter connected.');
+        }
+        return true;
+      } catch (err) {
+        for (const client of [redisCache.pubClient, redisCache.subClient]) {
+          if (client) {
+            try {
+              if (typeof client.destroy === 'function') {
+                client.destroy();
+              } else if (typeof client.disconnect === 'function') {
+                await client.disconnect();
+              }
+            } catch {
+              // Ignore cleanup errors
+            }
+          }
+        }
+        redisCache.pubClient = null;
+        redisCache.subClient = null;
+        redisCache.adapterPromise = null;
+        redisCache.adapterAttached = false;
+        throw err;
+      }
+    })();
+  }
+
+  return redisCache.adapterPromise;
+}
+
+export function getSocketReadyPromise() {
+  if (redisCache.adapterPromise) {
+    return redisCache.adapterPromise;
+  }
+  if (ioInstance) {
+    return attachRedisAdapter(ioInstance);
+  }
+  return Promise.resolve(false);
+}
 
 /**
  * Helper to emit classroom:state events to a room from REST endpoints or background tasks.
@@ -37,6 +156,7 @@ export function initializeSocketServer(httpServer) {
   const allowedOrigins = getAllowedOrigins();
 
   const io = new Server(httpServer, {
+    path: '/socket.io/',
     cors: {
       origin: (origin, callback) => {
         // Enforce configured allowed origins.
@@ -61,8 +181,18 @@ export function initializeSocketServer(httpServer) {
     pingTimeout: 5000,
   });
 
-  // Socket Authentication Middleware
+  // Socket Authentication & Readiness Middleware
   io.use(async (socket, next) => {
+    try {
+      await Promise.all([connectDatabase(), getSocketReadyPromise()]);
+    } catch (initErr) {
+      return next(
+        new Error(
+          `Server initialization failed: ${initErr.message || 'Service unavailable'}`,
+        ),
+      );
+    }
+
     try {
       const auth = socket.handshake.auth || {};
 
@@ -436,5 +566,11 @@ export function initializeSocketServer(httpServer) {
   });
 
   ioInstance = io;
+  attachRedisAdapter(io).catch((err) => {
+    console.error(
+      'Socket.IO Redis adapter initialization failed:',
+      err.message,
+    );
+  });
   return io;
 }

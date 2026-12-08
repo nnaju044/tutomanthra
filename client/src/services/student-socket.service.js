@@ -4,6 +4,11 @@ import { io } from 'socket.io-client';
  * Create a scoped Socket.IO connection for an authenticated student participant.
  * Connects with `auth.participantToken`.
  *
+ * Uses `transports: ['websocket']` directly (required for stateless Vercel Functions
+ * without sticky sessions). Automatic reconnection with exponential backoff is enabled;
+ * on reconnect, `StudentJoinPage` emits `student:sync` to restore authoritative
+ * classroom state from MongoDB.
+ *
  * @param {string} participantToken
  * @returns {import('socket.io-client').Socket}
  */
@@ -16,22 +21,17 @@ export function createStudentSocket(participantToken) {
     .trim()
     .replace(/\/+$/, '');
 
-  if (import.meta.env.PROD && !configuredUrl) {
-    throw new Error(
-      'Socket.IO configuration error: VITE_SOCKET_URL or VITE_API_URL must be set in production.',
-    );
-  }
-
   const socketUrl = configuredUrl || '/';
 
   const socket = io(socketUrl, {
+    path: '/socket.io/',
     auth: {
       participantToken,
     },
-    transports: ['websocket', 'polling'],
+    transports: ['websocket'],
     autoConnect: true,
     reconnection: true,
-    reconnectionAttempts: 10,
+    reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
   });

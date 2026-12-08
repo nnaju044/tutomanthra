@@ -19,12 +19,25 @@ const DEFAULT_CONFIG = {
 
 let isConnected = false;
 
+const cached =
+  globalThis.__tutomanthraMongooseCache ||
+  (globalThis.__tutomanthraMongooseCache = {
+    conn: null,
+    promise: null,
+    listenersAttached: false,
+  });
+
 /**
- * Connect to MongoDB with connection pooling and retry listeners.
+ * Connect to MongoDB with connection pooling, serverless promise caching, and retry listeners.
  * @param {Partial<DatabaseConfig>} [config]
  * @returns {Promise<typeof mongoose>}
  */
 export async function connectDatabase(config = {}) {
+  if (cached.conn && mongoose.connection.readyState === 1) {
+    isConnected = true;
+    return cached.conn;
+  }
+
   const finalConfig = {
     ...DEFAULT_CONFIG,
     ...config,
@@ -43,7 +56,8 @@ export async function connectDatabase(config = {}) {
     autoIndex: process.env.NODE_ENV !== 'production',
   };
 
-  try {
+  if (!cached.listenersAttached) {
+    cached.listenersAttached = true;
     mongoose.connection.on('connected', () => {
       isConnected = true;
       console.log('MongoDB connection established successfully.');
@@ -55,14 +69,23 @@ export async function connectDatabase(config = {}) {
 
     mongoose.connection.on('disconnected', () => {
       isConnected = false;
+      cached.conn = null;
+      cached.promise = null;
       console.warn('MongoDB connection lost. Attempting reconnect...');
     });
+  }
 
-    const conn = await mongoose.connect(finalConfig.uri, options);
+  try {
+    if (!cached.promise) {
+      cached.promise = mongoose.connect(finalConfig.uri, options);
+    }
+    cached.conn = await cached.promise;
     isConnected = true;
-    return conn;
+    return cached.conn;
   } catch (error) {
     isConnected = false;
+    cached.conn = null;
+    cached.promise = null;
     console.error('Failed to connect to MongoDB:', error);
     throw error;
   }
