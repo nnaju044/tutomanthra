@@ -218,7 +218,7 @@ export default function TextbooksPage({ initialSubjectId }) {
 
         const { textbookId, r2ObjectKey, uploadUrl } = initRes.data;
 
-        setUploadStep('Uploading PDF to Cloudflare R2...');
+        setUploadStep('Uploading PDF to Supabase Storage...');
         const putRes = await fetch(uploadUrl, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/pdf' },
@@ -359,7 +359,7 @@ export default function TextbooksPage({ initialSubjectId }) {
     <div className="space-y-6">
       <PageHeader
         title="Textbooks & PDF Library"
-        description="Upload and manage subject textbook PDFs stored securely in Cloudflare R2."
+        description="Upload and manage subject textbook PDFs stored securely in Supabase Storage."
         actionLabel="Upload Textbook"
         actionIcon="upload_file"
         onAction={handleOpenCreate}
@@ -571,7 +571,7 @@ export default function TextbooksPage({ initialSubjectId }) {
         description={
           editingTextbook
             ? `Update metadata for "${editingTextbook.title}"`
-            : 'Upload a PDF directly to Cloudflare R2 and register it under a subject.'
+            : 'Upload a PDF directly to Supabase Storage and register it under a subject.'
         }
         maxWidth="max-w-2xl"
       >

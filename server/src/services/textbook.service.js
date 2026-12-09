@@ -5,12 +5,11 @@ import { ChapterModel } from '../models/chapter.model.js';
 import {
   getMaxTextbookFileSizeBytes,
   generateTextbookObjectKey,
-  createPresignedPutUrl,
-  createPresignedGetUrl,
-  headR2Object,
-  verifyPdfSignature,
-  deleteR2Object,
-} from './r2.service.js';
+  createSignedUploadUrl,
+  createSignedGetUrl,
+  verifyUploadedPdfInStorage,
+  deleteStorageObject,
+} from './supabase-storage.service.js';
 
 async function validateActiveSubjectHierarchy(subjectId) {
   const subject = await SubjectModel.findById(subjectId).populate({
@@ -46,55 +45,6 @@ async function validateActiveSubjectHierarchy(subjectId) {
   return { subject, classGrade, board };
 }
 
-async function verifyUploadedPdfInR2(r2ObjectKey) {
-  const maxBytes = getMaxTextbookFileSizeBytes();
-  let head;
-  try {
-    head = await headR2Object(r2ObjectKey);
-  } catch {
-    const error = new Error(
-      'Uploaded PDF object was not found in Cloudflare R2. Upload may have failed or expired.',
-    );
-    error.statusCode = 400;
-    error.code = 'R2_OBJECT_MISSING';
-    throw error;
-  }
-
-  const actualSize = Number(head.ContentLength || 0);
-  if (actualSize <= 0 || actualSize > maxBytes) {
-    await deleteR2Object(r2ObjectKey);
-    const error = new Error(
-      `Uploaded file size (${actualSize} bytes) is invalid or exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB limit.`,
-    );
-    error.statusCode = 400;
-    error.code = 'INVALID_FILE_SIZE';
-    throw error;
-  }
-
-  if (head.ContentType && head.ContentType !== 'application/pdf') {
-    await deleteR2Object(r2ObjectKey);
-    const error = new Error(
-      'Uploaded file content type must be application/pdf.',
-    );
-    error.statusCode = 400;
-    error.code = 'INVALID_CONTENT_TYPE';
-    throw error;
-  }
-
-  const isPdf = await verifyPdfSignature(r2ObjectKey);
-  if (!isPdf) {
-    await deleteR2Object(r2ObjectKey);
-    const error = new Error(
-      'Uploaded file failed PDF signature verification (%PDF- header missing).',
-    );
-    error.statusCode = 400;
-    error.code = 'INVALID_PDF_SIGNATURE';
-    throw error;
-  }
-
-  return actualSize;
-}
-
 export async function initiateTextbookUpload(data) {
   await validateActiveSubjectHierarchy(data.subjectId);
 
@@ -115,12 +65,7 @@ export async function initiateTextbookUpload(data) {
     data.fileName,
   );
 
-  const uploadUrl = await createPresignedPutUrl({
-    key: r2ObjectKey,
-    contentType: 'application/pdf',
-    contentLength: data.fileSize,
-    expiresIn: 300,
-  });
+  const uploadUrl = await createSignedUploadUrl(r2ObjectKey);
 
   return {
     textbookId,
@@ -144,7 +89,7 @@ export async function completeTextbookUpload(data, adminUserId) {
     data.subjectId,
   );
 
-  const actualSize = await verifyUploadedPdfInR2(data.r2ObjectKey);
+  const actualSize = await verifyUploadedPdfInStorage(data.r2ObjectKey);
 
   try {
     const textbook = new TextbookModel({
@@ -167,7 +112,7 @@ export async function completeTextbookUpload(data, adminUserId) {
 
     return await textbook.save();
   } catch (err) {
-    await deleteR2Object(data.r2ObjectKey);
+    await deleteStorageObject(data.r2ObjectKey);
     throw err;
   }
 }
@@ -197,12 +142,7 @@ export async function initiateTextbookReplace(textbookId, data) {
     data.fileName,
   );
 
-  const uploadUrl = await createPresignedPutUrl({
-    key: r2ObjectKey,
-    contentType: 'application/pdf',
-    contentLength: data.fileSize,
-    expiresIn: 300,
-  });
+  const uploadUrl = await createSignedUploadUrl(r2ObjectKey);
 
   return {
     textbookId: textbook._id.toString(),
@@ -230,7 +170,7 @@ export async function completeTextbookReplace(textbookId, data) {
     throw error;
   }
 
-  const actualSize = await verifyUploadedPdfInR2(data.r2ObjectKey);
+  const actualSize = await verifyUploadedPdfInStorage(data.r2ObjectKey);
   const previousKey = textbook.r2ObjectKey;
 
   textbook.r2ObjectKey = data.r2ObjectKey;
@@ -240,9 +180,9 @@ export async function completeTextbookReplace(textbookId, data) {
 
   await textbook.save();
 
-  // Delete previous R2 object only after MongoDB update succeeds
+  // Delete previous storage object only after MongoDB update succeeds
   if (previousKey && previousKey !== data.r2ObjectKey) {
-    await deleteR2Object(previousKey);
+    await deleteStorageObject(previousKey);
   }
 
   return textbook;
@@ -326,7 +266,7 @@ export async function deleteTextbook(id) {
   }
 
   await TextbookModel.findByIdAndDelete(id);
-  await deleteR2Object(textbook.r2ObjectKey);
+  await deleteStorageObject(textbook.r2ObjectKey);
 
   return {
     message: `Textbook "${textbook.title}" deleted successfully.`,
@@ -369,7 +309,7 @@ export async function getTextbookAccessUrl(
     await validateActiveSubjectHierarchy(textbook.subjectId);
   }
 
-  const url = await createPresignedGetUrl({
+  const url = await createSignedGetUrl({
     key: textbook.r2ObjectKey,
     fileName: textbook.originalFileName,
     download,
