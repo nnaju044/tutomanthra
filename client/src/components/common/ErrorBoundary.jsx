@@ -28,6 +28,11 @@ export default class ErrorBoundary extends Component {
             {this.props.fallbackMessage ||
               'Something went wrong while rendering this section.'}
           </p>
+          {this.state.error?.message && (
+            <p className="text-[11px] font-mono text-red-600/90 break-words max-w-lg mx-auto">
+              {this.state.error.message}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, error: null })}
