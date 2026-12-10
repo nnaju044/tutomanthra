@@ -6,12 +6,16 @@ import LoadingState from '../components/common/LoadingState.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import Modal from '../components/common/Modal.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
+import SessionPresentationUploader from '../components/common/SessionPresentationUploader.jsx';
+import { uploadSessionPresentation } from '../services/presentation-upload.service.js';
 
 export default function SessionsPage({ initialChapterId, onNavigate }) {
   const [chapters, setChapters] = useState([]);
   const [selectedChapterId, setSelectedChapterId] = useState(
     initialChapterId || '',
   );
+  const [pendingPresentationFile, setPendingPresentationFile] = useState(null);
+  const [editingPresentation, setEditingPresentation] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -215,6 +219,40 @@ export default function SessionsPage({ initialChapterId, onNavigate }) {
             .filter(Boolean)
         : [];
 
+      const trajectoryPhases = (() => {
+        let elapsedMinutes = 0;
+        return formData.trajectoryPhases.map((p) => {
+          const duration = Number(p.durationMinutes) || 15;
+          const startMin = elapsedMinutes;
+          elapsedMinutes += duration;
+          const computedTimeRange = `${startMin}-${elapsedMinutes} min`;
+          const title = p.title?.trim() || `Phase ${p.phaseNumber}`;
+          return {
+            phaseNumber: Number(p.phaseNumber),
+            timeRange: p.timeRange?.trim() || computedTimeRange,
+            title,
+            type: p.type,
+            durationMinutes: duration,
+            description: p.description?.trim() || title || 'Phase activity',
+            ...(p.teacherCue ? { teacherCue: p.teacherCue } : {}),
+            ...(p.stageTrigger ? { stageTrigger: p.stageTrigger } : {}),
+          };
+        });
+      })();
+
+      const sessionDuration = Number(formData.durationMinutes) || 0;
+      const totalPhaseDuration = trajectoryPhases.reduce(
+        (sum, p) => sum + p.durationMinutes,
+        0,
+      );
+      if (sessionDuration > 0 && totalPhaseDuration > sessionDuration) {
+        setFormError(
+          `Total trajectory phase duration (${totalPhaseDuration} min) cannot exceed session duration (${sessionDuration} min).`,
+        );
+        setSubmitting(false);
+        return;
+      }
+
       const payload = {
         title: formData.title.trim(),
         sessionNumber: Number(formData.sessionNumber),
@@ -225,13 +263,7 @@ export default function SessionsPage({ initialChapterId, onNavigate }) {
         learningObjectives,
         lessonPlanContent: formData.lessonPlanContent.trim(),
         meetingUrl: formData.meetingUrl.trim(),
-        trajectoryPhases: formData.trajectoryPhases.map((p) => ({
-          phaseNumber: Number(p.phaseNumber),
-          title: p.title.trim(),
-          type: p.type,
-          durationMinutes: Number(p.durationMinutes),
-          description: p.description?.trim() || '',
-        })),
+        trajectoryPhases,
       };
 
       if (editingSession) {
@@ -240,13 +272,31 @@ export default function SessionsPage({ initialChapterId, onNavigate }) {
           body: JSON.stringify(payload),
         });
       } else {
-        await apiRequest('/admin/sessions', {
+        const createRes = await apiRequest('/admin/sessions', {
           method: 'POST',
           body: JSON.stringify({
             ...payload,
             chapterId: formData.chapterId,
           }),
         });
+        const createdSession = createRes.data?.session;
+        if (pendingPresentationFile && createdSession?._id) {
+          try {
+            const uploaded = await uploadSessionPresentation(
+              createdSession._id,
+              pendingPresentationFile,
+            );
+            setPendingPresentationFile(null);
+            setEditingPresentation(uploaded);
+          } catch (uploadErr) {
+            setEditingSession(createdSession);
+            setFormError(
+              `Session created, but presentation upload failed: ${uploadErr.message}. You can retry uploading below.`,
+            );
+            await fetchSessions();
+            return;
+          }
+        }
       }
 
       setModalOpen(false);
@@ -785,6 +835,17 @@ export default function SessionsPage({ initialChapterId, onNavigate }) {
               ))}
             </div>
           </div>
+
+          <SessionPresentationUploader
+            sessionId={editingSession?._id}
+            existingPresentation={
+              editingPresentation ?? editingSession?.presentation ?? null
+            }
+            selectedFile={pendingPresentationFile}
+            onSelectFile={setPendingPresentationFile}
+            onPresentationChange={(updated) => setEditingPresentation(updated)}
+            mode={editingSession ? 'inline' : 'deferred'}
+          />
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#FFDDB0]/40">
             <button

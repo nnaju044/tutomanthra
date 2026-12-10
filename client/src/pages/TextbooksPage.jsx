@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../services/api.js';
 import PageHeader from '../components/common/PageHeader.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -17,12 +17,14 @@ export default function TextbooksPage({ initialSubjectId }) {
   const [boards, setBoards] = useState([]);
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [chapters, setChapters] = useState([]);
 
   const [selectedBoardId, setSelectedBoardId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState(
     initialSubjectId || '',
   );
+  const [selectedChapterId, setSelectedChapterId] = useState('');
 
   const [textbooks, setTextbooks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +38,7 @@ export default function TextbooksPage({ initialSubjectId }) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
   const [formData, setFormData] = useState({
     subjectId: '',
+    chapterId: '',
     title: '',
     publisher: '',
     language: 'English',
@@ -59,29 +62,101 @@ export default function TextbooksPage({ initialSubjectId }) {
   const [textbookToDelete, setTextbookToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // 1. Load Boards on mount
   useEffect(() => {
-    async function loadHierarchy() {
+    async function loadBoards() {
       try {
-        const [bRes, cRes, sRes] = await Promise.all([
-          apiRequest('/admin/boards?limit=100'),
-          apiRequest('/admin/classes?limit=100'),
-          apiRequest('/admin/subjects?limit=100'),
-        ]);
-        setBoards(bRes?.data?.boards || []);
-        setClasses(cRes?.data?.classes || []);
-        const subList = sRes?.data?.subjects || [];
-        setSubjects(subList);
-        if (subList.length > 0 && !selectedSubjectId) {
-          setSelectedSubjectId(subList[0]._id);
-        }
+        const res = await apiRequest('/admin/boards?limit=100');
+        setBoards(res?.data?.boards || []);
       } catch (err) {
-        console.error('Failed to load curriculum hierarchy:', err);
+        console.error('Failed to load boards:', err);
       }
     }
-    loadHierarchy();
+    loadBoards();
   }, []);
 
-  const fetchTextbooks = async () => {
+  // 2. Load Classes when Board changes
+  useEffect(() => {
+    if (!selectedBoardId) {
+      setClasses([]);
+      return;
+    }
+    async function loadClasses() {
+      try {
+        const res = await apiRequest(
+          `/admin/classes?boardId=${selectedBoardId}&limit=100`,
+        );
+        setClasses(res?.data?.classes || []);
+      } catch (err) {
+        console.error('Failed to load classes:', err);
+      }
+    }
+    loadClasses();
+  }, [selectedBoardId]);
+
+  // 3. Load Subjects when Class changes
+  useEffect(() => {
+    if (!selectedClassId) {
+      setSubjects([]);
+      return;
+    }
+    async function loadSubjects() {
+      try {
+        const res = await apiRequest(
+          `/admin/subjects?classId=${selectedClassId}&limit=100`,
+        );
+        setSubjects(res?.data?.subjects || []);
+      } catch (err) {
+        console.error('Failed to load subjects:', err);
+      }
+    }
+    loadSubjects();
+  }, [selectedClassId]);
+
+  // 4. Load Chapters when Subject changes
+  useEffect(() => {
+    if (!selectedSubjectId) {
+      setChapters([]);
+      return;
+    }
+    async function loadChapters() {
+      try {
+        const res = await apiRequest(
+          `/admin/chapters?subjectId=${selectedSubjectId}&limit=100`,
+        );
+        setChapters(res?.data?.chapters || []);
+      } catch (err) {
+        console.error('Failed to load chapters:', err);
+      }
+    }
+    loadChapters();
+  }, [selectedSubjectId]);
+
+  const handleBoardChange = (boardId) => {
+    setSelectedBoardId(boardId);
+    setSelectedClassId('');
+    setSelectedSubjectId('');
+    setSelectedChapterId('');
+    setClasses([]);
+    setSubjects([]);
+    setChapters([]);
+  };
+
+  const handleClassChange = (classId) => {
+    setSelectedClassId(classId);
+    setSelectedSubjectId('');
+    setSelectedChapterId('');
+    setSubjects([]);
+    setChapters([]);
+  };
+
+  const handleSubjectChange = (subjectId) => {
+    setSelectedSubjectId(subjectId);
+    setSelectedChapterId('');
+    setChapters([]);
+  };
+
+  const fetchTextbooks = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -89,6 +164,7 @@ export default function TextbooksPage({ initialSubjectId }) {
       if (selectedBoardId) query += `boardId=${selectedBoardId}&`;
       if (selectedClassId) query += `classId=${selectedClassId}&`;
       if (selectedSubjectId) query += `subjectId=${selectedSubjectId}&`;
+      if (selectedChapterId) query += `chapterId=${selectedChapterId}&`;
       if (statusFilter !== 'all') query += `status=${statusFilter}&`;
 
       const res = await apiRequest(`/admin/textbooks${query}`);
@@ -98,11 +174,17 @@ export default function TextbooksPage({ initialSubjectId }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [
+    selectedBoardId,
+    selectedClassId,
+    selectedSubjectId,
+    selectedChapterId,
+    statusFilter,
+  ]);
 
   useEffect(() => {
     fetchTextbooks();
-  }, [selectedBoardId, selectedClassId, selectedSubjectId, statusFilter]);
+  }, [fetchTextbooks]);
 
   useEffect(() => {
     return () => {
@@ -145,7 +227,8 @@ export default function TextbooksPage({ initialSubjectId }) {
     setLocalPreviewUrl('');
     setUploadStep('');
     setFormData({
-      subjectId: selectedSubjectId || (subjects[0]?._id ?? ''),
+      subjectId: selectedSubjectId || '',
+      chapterId: selectedChapterId || '',
       title: '',
       publisher: '',
       language: 'English',
@@ -164,6 +247,7 @@ export default function TextbooksPage({ initialSubjectId }) {
     setUploadStep('');
     setFormData({
       subjectId: tb.subjectId?._id || tb.subjectId,
+      chapterId: tb.chapterId?._id || tb.chapterId || '',
       title: tb.title,
       publisher: tb.publisher || '',
       language: tb.language || 'English',
@@ -199,8 +283,8 @@ export default function TextbooksPage({ initialSubjectId }) {
           setSubmitting(false);
           return;
         }
-        if (!formData.subjectId) {
-          setFormError('Please select a subject.');
+        if (!formData.subjectId || !formData.chapterId) {
+          setFormError('Please select Board, Class, Subject, and Chapter.');
           setSubmitting(false);
           return;
         }
@@ -210,6 +294,7 @@ export default function TextbooksPage({ initialSubjectId }) {
           method: 'POST',
           body: JSON.stringify({
             subjectId: formData.subjectId,
+            chapterId: formData.chapterId,
             fileName: selectedFile.name,
             contentType: 'application/pdf',
             fileSize: selectedFile.size,
@@ -227,7 +312,7 @@ export default function TextbooksPage({ initialSubjectId }) {
 
         if (!putRes.ok) {
           throw new Error(
-            `R2 upload failed with status ${putRes.status}. Please try again.`,
+            `Upload failed with status ${putRes.status}. Please try again.`,
           );
         }
 
@@ -237,6 +322,7 @@ export default function TextbooksPage({ initialSubjectId }) {
           body: JSON.stringify({
             textbookId,
             subjectId: formData.subjectId,
+            chapterId: formData.chapterId,
             r2ObjectKey,
             originalFileName: selectedFile.name,
             title: formData.title.trim(),
@@ -287,7 +373,7 @@ export default function TextbooksPage({ initialSubjectId }) {
       });
 
       if (!putRes.ok) {
-        throw new Error(`R2 upload failed (${putRes.status}).`);
+        throw new Error(`Upload failed (${putRes.status}).`);
       }
 
       await apiRequest(
@@ -359,17 +445,17 @@ export default function TextbooksPage({ initialSubjectId }) {
     <div className="space-y-6">
       <PageHeader
         title="Textbooks & PDF Library"
-        description="Upload and manage subject textbook PDFs stored securely in Supabase Storage."
+        description="Upload and manage chapter textbook PDFs stored securely in Supabase Storage."
         actionLabel="Upload Textbook"
         actionIcon="upload_file"
         onAction={handleOpenCreate}
       />
 
-      {/* Filter Bar */}
+      {/* Dependent Hierarchy Filter Bar: Board -> Class -> Subject -> Chapter */}
       <div className="bg-white rounded-2xl border border-[#FFDDB0]/70 p-4 shadow-xs flex flex-wrap items-center gap-3">
         <select
           value={selectedBoardId}
-          onChange={(e) => setSelectedBoardId(e.target.value)}
+          onChange={(e) => handleBoardChange(e.target.value)}
           className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-[#292929]"
         >
           <option value="">All Boards</option>
@@ -382,8 +468,9 @@ export default function TextbooksPage({ initialSubjectId }) {
 
         <select
           value={selectedClassId}
-          onChange={(e) => setSelectedClassId(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-[#292929]"
+          disabled={!selectedBoardId}
+          onChange={(e) => handleClassChange(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-[#292929] disabled:opacity-50"
         >
           <option value="">All Classes</option>
           {classes.map((c) => (
@@ -395,13 +482,28 @@ export default function TextbooksPage({ initialSubjectId }) {
 
         <select
           value={selectedSubjectId}
-          onChange={(e) => setSelectedSubjectId(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-[#292929]"
+          disabled={!selectedClassId}
+          onChange={(e) => handleSubjectChange(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-[#292929] disabled:opacity-50"
         >
           <option value="">All Subjects</option>
           {subjects.map((s) => (
             <option key={s._id} value={s._id}>
               {s.name} ({s.code})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={selectedChapterId}
+          disabled={!selectedSubjectId}
+          onChange={(e) => setSelectedChapterId(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-bold text-[#292929] disabled:opacity-50"
+        >
+          <option value="">All Chapters</option>
+          {chapters.map((ch) => (
+            <option key={ch._id} value={ch._id}>
+              Ch. {ch.chapterNumber}: {ch.title}
             </option>
           ))}
         </select>
@@ -430,7 +532,7 @@ export default function TextbooksPage({ initialSubjectId }) {
         <EmptyState
           icon="menu_book"
           title="No textbooks found"
-          description="Upload a subject textbook PDF to link chapters and share with teachers."
+          description="Select Board → Class → Subject → Chapter and upload a textbook PDF."
           actionLabel="Upload Textbook"
           onAction={handleOpenCreate}
         />
@@ -441,7 +543,7 @@ export default function TextbooksPage({ initialSubjectId }) {
               <thead>
                 <tr className="border-b border-[#FFDDB0]/60 bg-[#FFFCE1]/40 text-[11px] font-bold text-gray-600 uppercase tracking-wider">
                   <th className="py-3.5 px-4">Textbook</th>
-                  <th className="py-3.5 px-4">Subject</th>
+                  <th className="py-3.5 px-4">Curriculum</th>
                   <th className="py-3.5 px-4">File</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
@@ -462,9 +564,14 @@ export default function TextbooksPage({ initialSubjectId }) {
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="font-semibold">
+                      <div className="font-semibold">
                         {tb.subjectId?.name || 'Subject'}
-                      </span>
+                      </div>
+                      {tb.chapterId && (
+                        <div className="text-[11px] text-gray-500">
+                          Ch. {tb.chapterId.chapterNumber}: {tb.chapterId.title}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-[11px] text-gray-600">
                       <div>{tb.originalFileName}</div>
@@ -571,7 +678,7 @@ export default function TextbooksPage({ initialSubjectId }) {
         description={
           editingTextbook
             ? `Update metadata for "${editingTextbook.title}"`
-            : 'Upload a PDF directly to Supabase Storage and register it under a subject.'
+            : 'Upload a PDF directly to Supabase Storage and link it to a chapter.'
         }
         maxWidth="max-w-2xl"
       >
@@ -584,25 +691,111 @@ export default function TextbooksPage({ initialSubjectId }) {
 
           {!editingTextbook && (
             <>
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Subject <span className="text-red-500">*</span>
-                </label>
-                <select
-                  required
-                  value={formData.subjectId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, subjectId: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold"
-                >
-                  <option value="">Select Subject</option>
-                  {subjects.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Board <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    value={selectedBoardId}
+                    onChange={(e) => {
+                      handleBoardChange(e.target.value);
+                      setFormData((prev) => ({
+                        ...prev,
+                        subjectId: '',
+                        chapterId: '',
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold"
+                  >
+                    <option value="">Select Board</option>
+                    {boards.map((b) => (
+                      <option key={b._id} value={b._id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Class <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={!selectedBoardId}
+                    value={selectedClassId}
+                    onChange={(e) => {
+                      handleClassChange(e.target.value);
+                      setFormData((prev) => ({
+                        ...prev,
+                        subjectId: '',
+                        chapterId: '',
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <option value="">Select Class</option>
+                    {classes.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Subject <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={!selectedClassId}
+                    value={formData.subjectId}
+                    onChange={(e) => {
+                      handleSubjectChange(e.target.value);
+                      setFormData((prev) => ({
+                        ...prev,
+                        subjectId: e.target.value,
+                        chapterId: '',
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <option value="">Select Subject</option>
+                    {subjects.map((s) => (
+                      <option key={s._id} value={s._id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Chapter <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={!formData.subjectId}
+                    value={formData.chapterId}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        chapterId: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <option value="">Select Chapter</option>
+                    {chapters.map((ch) => (
+                      <option key={ch._id} value={ch._id}>
+                        Ch. {ch.chapterNumber}: {ch.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>

@@ -6,6 +6,7 @@ import LoadingState from '../components/common/LoadingState.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import Modal from '../components/common/Modal.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
+import SessionPresentationUploader from '../components/common/SessionPresentationUploader.jsx';
 
 export default function SessionResourcesPage({
   initialSessionId,
@@ -15,6 +16,7 @@ export default function SessionResourcesPage({
   const [selectedSessionId, setSelectedSessionId] = useState(
     initialSessionId || '',
   );
+  const [sessionPresentation, setSessionPresentation] = useState(null);
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -67,10 +69,14 @@ export default function SessionResourcesPage({
     try {
       setLoading(true);
       setError(null);
-      const res = await apiRequest(
-        `/admin/sessions/${selectedSessionId}/resources`,
-      );
+      const [res, presRes] = await Promise.all([
+        apiRequest(`/admin/sessions/${selectedSessionId}/resources`),
+        apiRequest(`/admin/sessions/${selectedSessionId}/presentation`).catch(
+          () => ({ data: { presentation: null } }),
+        ),
+      ]);
       setResources(res?.data?.resources || []);
+      setSessionPresentation(presRes?.data?.presentation || null);
     } catch (err) {
       setError(err.message || 'Failed to load session resources.');
     } finally {
@@ -227,6 +233,17 @@ export default function SessionResourcesPage({
         <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
           <span className="material-symbols-outlined text-lg">error</span>
           <span>{error}</span>
+        </div>
+      )}
+
+      {selectedSessionId && (
+        <div className="mb-4">
+          <SessionPresentationUploader
+            sessionId={selectedSessionId}
+            existingPresentation={sessionPresentation}
+            onPresentationChange={setSessionPresentation}
+            mode="inline"
+          />
         </div>
       )}
 

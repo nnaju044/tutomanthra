@@ -26,6 +26,12 @@ const TextbookSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    chapterId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Chapter',
+      default: null,
+      index: true,
+    },
     publisher: {
       type: String,
       trim: true,
@@ -83,6 +89,7 @@ const TextbookSchema = new mongoose.Schema(
 );
 
 TextbookSchema.index({ subjectId: 1, status: 1 });
+TextbookSchema.index({ chapterId: 1, status: 1 });
 TextbookSchema.index({ boardId: 1, classId: 1, subjectId: 1 });
 
 export const TextbookModel = mongoose.model('Textbook', TextbookSchema);

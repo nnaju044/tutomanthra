@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api.js';
 import LoadingState from '../components/common/LoadingState.jsx';
 import Modal from '../components/common/Modal.jsx';
+import FloatingLessonTimer from '../components/common/FloatingLessonTimer.jsx';
+import SessionPresentationViewer from '../components/common/SessionPresentationViewer.jsx';
+import PresentationAnnotationOverlay from '../components/common/PresentationAnnotationOverlay.jsx';
+import SessionWhiteboard from '../components/common/SessionWhiteboard.jsx';
 
 export default function TeacherSessionDetails({
   sessionId,
@@ -199,6 +203,17 @@ export default function TeacherSessionDetails({
           </div>
         </div>
       </div>
+
+      {/* Full-Width Session Presentation Viewer + Annotation Overlay */}
+      <PresentationAnnotationOverlay sessionId={sessionId}>
+        <SessionPresentationViewer
+          sessionId={sessionId}
+          presentation={session.presentation}
+        />
+      </PresentationAnnotationOverlay>
+
+      {/* Interactive Excalidraw Whiteboard */}
+      <SessionWhiteboard sessionId={sessionId} />
 
       {/* Primary Teacher Delivery Deck & Lesson Plan Highlights */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -541,6 +556,7 @@ export default function TeacherSessionDetails({
           )}
         </div>
       </Modal>
+      <FloatingLessonTimer sessionId={sessionId} />
     </div>
   );
 }

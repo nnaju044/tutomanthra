@@ -122,6 +122,17 @@ export async function getTeacherSubjectTextbooks(req, res) {
   }
 }
 
+export async function getTeacherChapterTextbooks(req, res) {
+  try {
+    const textbooks = await textbookService.getTeacherChapterTextbooks(
+      req.params.chapterId,
+    );
+    return res.status(200).json({ success: true, data: { textbooks } });
+  } catch (err) {
+    return handleError(res, err, 'TEXTBOOK_FETCH_ERROR');
+  }
+}
+
 export async function getTeacherTextbookAccessUrl(req, res) {
   try {
     const download = req.query.download === 'true';

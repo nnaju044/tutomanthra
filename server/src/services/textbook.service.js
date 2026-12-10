@@ -45,8 +45,69 @@ async function validateActiveSubjectHierarchy(subjectId) {
   return { subject, classGrade, board };
 }
 
+async function validateActiveChapterHierarchy(chapterId, expectedSubjectId) {
+  const chapter = await ChapterModel.findById(chapterId).populate({
+    path: 'subjectId',
+    populate: {
+      path: 'classId',
+      populate: {
+        path: 'boardId',
+      },
+    },
+  });
+
+  if (!chapter || !chapter.isActive) {
+    const error = new Error('Chapter not found or inactive.');
+    error.statusCode = 404;
+    error.code = 'CHAPTER_NOT_FOUND';
+    throw error;
+  }
+
+  const subject = chapter.subjectId;
+  if (!subject || !subject.isActive) {
+    const error = new Error('Parent subject is inactive or missing.');
+    error.statusCode = 400;
+    error.code = 'SUBJECT_INACTIVE';
+    throw error;
+  }
+
+  if (
+    expectedSubjectId &&
+    subject._id.toString() !== expectedSubjectId.toString()
+  ) {
+    const error = new Error(
+      'Selected chapter does not belong to the selected subject.',
+    );
+    error.statusCode = 400;
+    error.code = 'CHAPTER_SUBJECT_MISMATCH';
+    throw error;
+  }
+
+  const classGrade = subject.classId;
+  if (!classGrade || !classGrade.isActive) {
+    const error = new Error('Parent class is inactive or missing.');
+    error.statusCode = 400;
+    error.code = 'CLASS_INACTIVE';
+    throw error;
+  }
+
+  const board = classGrade.boardId;
+  if (!board || !board.isActive) {
+    const error = new Error('Parent education board is inactive or missing.');
+    error.statusCode = 400;
+    error.code = 'BOARD_INACTIVE';
+    throw error;
+  }
+
+  return { chapter, subject, classGrade, board };
+}
+
 export async function initiateTextbookUpload(data) {
-  await validateActiveSubjectHierarchy(data.subjectId);
+  if (data.chapterId) {
+    await validateActiveChapterHierarchy(data.chapterId, data.subjectId);
+  } else {
+    await validateActiveSubjectHierarchy(data.subjectId);
+  }
 
   const maxBytes = getMaxTextbookFileSizeBytes();
   if (data.fileSize > maxBytes) {
@@ -85,9 +146,9 @@ export async function completeTextbookUpload(data, adminUserId) {
     throw error;
   }
 
-  const { subject, classGrade, board } = await validateActiveSubjectHierarchy(
-    data.subjectId,
-  );
+  const { subject, classGrade, board } = data.chapterId
+    ? await validateActiveChapterHierarchy(data.chapterId, data.subjectId)
+    : await validateActiveSubjectHierarchy(data.subjectId);
 
   const actualSize = await verifyUploadedPdfInStorage(data.r2ObjectKey);
 
@@ -98,6 +159,7 @@ export async function completeTextbookUpload(data, adminUserId) {
       subjectId: subject._id,
       classId: classGrade._id,
       boardId: board._id,
+      chapterId: data.chapterId || null,
       publisher: data.publisher?.trim() || '',
       language: data.language?.trim() || 'English',
       academicYear: data.academicYear?.trim() || '',
@@ -193,6 +255,7 @@ export async function getAdminTextbooks(queryParams = {}) {
   if (queryParams.boardId) filter.boardId = queryParams.boardId;
   if (queryParams.classId) filter.classId = queryParams.classId;
   if (queryParams.subjectId) filter.subjectId = queryParams.subjectId;
+  if (queryParams.chapterId) filter.chapterId = queryParams.chapterId;
   if (queryParams.status && queryParams.status !== 'all') {
     filter.status = queryParams.status;
   }
@@ -204,6 +267,7 @@ export async function getAdminTextbooks(queryParams = {}) {
     .populate('boardId', 'name code')
     .populate('classId', 'displayName gradeNumber')
     .populate('subjectId', 'name code')
+    .populate('chapterId', 'chapterNumber title')
     .populate('uploadedBy', 'name email')
     .sort({ createdAt: -1 });
 
@@ -279,6 +343,24 @@ export async function getTeacherSubjectTextbooks(subjectId) {
 
   const textbooks = await TextbookModel.find({
     subjectId,
+    status: 'published',
+  })
+    .select('-r2ObjectKey -uploadedBy')
+    .sort({ createdAt: -1 });
+
+  return textbooks;
+}
+
+export async function getTeacherChapterTextbooks(chapterId) {
+  const { chapter } = await validateActiveChapterHierarchy(chapterId);
+
+  const orConditions = [{ chapterId }];
+  if (chapter.textbookId) {
+    orConditions.push({ _id: chapter.textbookId });
+  }
+
+  const textbooks = await TextbookModel.find({
+    $or: orConditions,
     status: 'published',
   })
     .select('-r2ObjectKey -uploadedBy')

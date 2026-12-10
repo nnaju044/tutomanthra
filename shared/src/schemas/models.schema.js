@@ -714,6 +714,7 @@ export const textbookStatusSchema = z.enum(TEXTBOOK_STATUSES);
 
 export const initiateTextbookUploadSchema = z.object({
   subjectId: objectIdSchema,
+  chapterId: objectIdSchema,
   fileName: z
     .string()
     .trim()
@@ -734,6 +735,7 @@ export const initiateTextbookUploadSchema = z.object({
 export const completeTextbookUploadSchema = z.object({
   textbookId: objectIdSchema,
   subjectId: objectIdSchema,
+  chapterId: objectIdSchema,
   r2ObjectKey: z.string().trim().min(10, 'Invalid object key'),
   originalFileName: z.string().trim().min(1).max(255),
   title: z.string().trim().min(2, 'Textbook title is required').max(200),

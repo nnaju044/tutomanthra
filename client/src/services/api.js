@@ -41,10 +41,19 @@ export async function apiRequest(endpoint, options = {}) {
     : null;
 
   if (!response.ok) {
-    const errorMessage =
+    const baseMessage =
       data?.error?.message ||
       data?.message ||
       `Request failed with status ${response.status}`;
+    const detailMessages = Array.isArray(data?.error?.details)
+      ? data.error.details
+          .map((d) => (d.field ? `${d.field}: ${d.message}` : d.message))
+          .filter(Boolean)
+          .join('; ')
+      : '';
+    const errorMessage = detailMessages
+      ? `${baseMessage} (${detailMessages})`
+      : baseMessage;
     const error = new Error(errorMessage);
     error.status = response.status;
     error.code = data?.error?.code;

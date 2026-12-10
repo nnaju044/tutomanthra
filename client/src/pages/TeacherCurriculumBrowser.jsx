@@ -6,6 +6,9 @@ import EmptyState from '../components/common/EmptyState.jsx';
 
 export default function TeacherCurriculumBrowser({
   initialBoardId,
+  initialClassId,
+  initialSubjectId,
+  initialChapterId,
   onSelectSession,
 }) {
   // Navigation Hierarchy State
@@ -21,6 +24,8 @@ export default function TeacherCurriculumBrowser({
   const [chapters, setChapters] = useState([]);
   const [selectedChapterId, setSelectedChapterId] = useState('');
   const [textbooks, setTextbooks] = useState([]);
+  const [textbookLoading, setTextbookLoading] = useState(false);
+  const [textbookError, setTextbookError] = useState(null);
 
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -64,7 +69,11 @@ export default function TeacherCurriculumBrowser({
         const list = res?.data?.classes || [];
         setClasses(list);
         if (list.length > 0) {
-          setSelectedClassId(list[0]._id);
+          const classToSelect =
+            initialClassId && list.some((c) => c._id === initialClassId)
+              ? initialClassId
+              : list[0]._id;
+          setSelectedClassId(classToSelect);
         } else {
           setSelectedClassId('');
           setSubjects([]);
@@ -91,7 +100,11 @@ export default function TeacherCurriculumBrowser({
         const list = res?.data?.subjects || [];
         setSubjects(list);
         if (list.length > 0) {
-          setSelectedSubjectId(list[0]._id);
+          const subjectToSelect =
+            initialSubjectId && list.some((s) => s._id === initialSubjectId)
+              ? initialSubjectId
+              : list[0]._id;
+          setSelectedSubjectId(subjectToSelect);
         } else {
           setSelectedSubjectId('');
           setChapters([]);
@@ -113,25 +126,19 @@ export default function TeacherCurriculumBrowser({
     }
     async function loadChapters() {
       try {
-        const [chapRes, tbRes] = await Promise.allSettled([
-          apiRequest(`/subjects/${selectedSubjectId}/chapters`),
-          apiRequest(`/subjects/${selectedSubjectId}/textbooks`),
-        ]);
-        const list =
-          chapRes.status === 'fulfilled'
-            ? chapRes.value?.data?.chapters || []
-            : [];
+        const res = await apiRequest(`/subjects/${selectedSubjectId}/chapters`);
+        const list = res?.data?.chapters || [];
         setChapters(list);
-        setTextbooks(
-          tbRes.status === 'fulfilled'
-            ? tbRes.value?.data?.textbooks || []
-            : [],
-        );
         if (list.length > 0) {
-          setSelectedChapterId(list[0]._id);
+          const chapterToSelect =
+            initialChapterId && list.some((c) => c._id === initialChapterId)
+              ? initialChapterId
+              : list[0]._id;
+          setSelectedChapterId(chapterToSelect);
         } else {
           setSelectedChapterId('');
           setSessions([]);
+          setTextbooks([]);
         }
       } catch (err) {
         console.error('Failed to load chapters:', err);
@@ -140,10 +147,29 @@ export default function TeacherCurriculumBrowser({
     loadChapters();
   }, [selectedSubjectId]);
 
-  // 5. Fetch published sessions under selected chapter: GET /api/v1/chapters/:chapterId/sessions
+  const loadChapterTextbook = async (chapterId) => {
+    if (!chapterId) {
+      setTextbooks([]);
+      return;
+    }
+    try {
+      setTextbookLoading(true);
+      setTextbookError(null);
+      const res = await apiRequest(`/chapters/${chapterId}/textbooks`);
+      setTextbooks(res?.data?.textbooks || []);
+    } catch (err) {
+      setTextbookError(err.message || 'Failed to load chapter textbook.');
+      setTextbooks([]);
+    } finally {
+      setTextbookLoading(false);
+    }
+  };
+
+  // 5. Fetch published sessions & chapter textbook under selected chapter
   useEffect(() => {
     if (!selectedChapterId) {
       setSessions([]);
+      setTextbooks([]);
       return;
     }
     async function loadSessions() {
@@ -158,6 +184,7 @@ export default function TeacherCurriculumBrowser({
       }
     }
     loadSessions();
+    loadChapterTextbook(selectedChapterId);
   }, [selectedChapterId]);
 
   return (
@@ -263,85 +290,107 @@ export default function TeacherCurriculumBrowser({
         </div>
       </div>
 
-      {/* Subject Textbooks Section */}
-      {textbooks.length > 0 && (
+      {/* Chapter Textbook Section */}
+      {selectedChapterId && (
         <div className="bg-white rounded-3xl border border-[#FFDDB0]/70 p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#292929] flex items-center gap-2">
               <span className="material-symbols-outlined text-lg text-[#292929]">
                 picture_as_pdf
               </span>
-              <span>Published Subject Textbooks ({textbooks.length})</span>
+              <span>Chapter Textbook</span>
             </h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {textbooks.map((tb) => (
-              <div
-                key={tb._id}
-                className="p-3.5 rounded-2xl bg-[#FFFCE1]/40 border border-[#FFDDB0]/70 flex items-center justify-between gap-3"
+
+          {textbookLoading ? (
+            <div className="text-xs text-gray-500 py-2">
+              Loading chapter textbook...
+            </div>
+          ) : textbookError ? (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between gap-2">
+              <span>{textbookError}</span>
+              <button
+                type="button"
+                onClick={() => loadChapterTextbook(selectedChapterId)}
+                className="px-3 py-1 rounded-lg bg-white border border-red-200 font-bold text-red-800 cursor-pointer"
               >
-                <div className="min-w-0">
-                  <div className="font-bold text-xs text-[#292929] truncate">
-                    {tb.title}
+                Retry
+              </button>
+            </div>
+          ) : textbooks.length === 0 ? (
+            <div className="text-xs text-gray-500 py-2">
+              No textbook is currently published for this chapter.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {textbooks.map((tb) => (
+                <div
+                  key={tb._id}
+                  className="p-3.5 rounded-2xl bg-[#FFFCE1]/40 border border-[#FFDDB0]/70 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-[#292929] truncate">
+                      {tb.title}
+                    </div>
+                    <div className="text-[11px] text-gray-500 mt-0.5 truncate">
+                      {[tb.publisher, tb.language, tb.academicYear]
+                        .filter(Boolean)
+                        .join(' • ') || tb.originalFileName}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-gray-500 mt-0.5 truncate">
-                    {[tb.publisher, tb.language, tb.academicYear]
-                      .filter(Boolean)
-                      .join(' • ') || tb.originalFileName}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiRequest(
+                            `/textbooks/${tb._id}/access-url?download=false`,
+                          );
+                          if (res?.data?.url) {
+                            window.open(
+                              res.data.url,
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }
+                        } catch (err) {
+                          alert(`Could not open textbook: ${err.message}`);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-[#292929] hover:bg-black text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      Open PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiRequest(
+                            `/textbooks/${tb._id}/access-url?download=true`,
+                          );
+                          if (res?.data?.url) {
+                            window.open(
+                              res.data.url,
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }
+                        } catch (err) {
+                          alert(`Could not download textbook: ${err.message}`);
+                        }
+                      }}
+                      title="Download PDF"
+                      className="p-1.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-sm">
+                        download
+                      </span>
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const res = await apiRequest(
-                          `/textbooks/${tb._id}/access-url?download=false`,
-                        );
-                        if (res?.data?.url) {
-                          window.open(
-                            res.data.url,
-                            '_blank',
-                            'noopener,noreferrer',
-                          );
-                        }
-                      } catch (err) {
-                        alert(`Could not open textbook: ${err.message}`);
-                      }
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-[#292929] hover:bg-black text-white text-[11px] font-bold transition-colors cursor-pointer"
-                  >
-                    Open PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const res = await apiRequest(
-                          `/textbooks/${tb._id}/access-url?download=true`,
-                        );
-                        if (res?.data?.url) {
-                          window.open(
-                            res.data.url,
-                            '_blank',
-                            'noopener,noreferrer',
-                          );
-                        }
-                      } catch (err) {
-                        alert(`Could not download textbook: ${err.message}`);
-                      }
-                    }}
-                    title="Download PDF"
-                    className="p-1.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-sm">
-                      download
-                    </span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

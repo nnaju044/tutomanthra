@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/authContextDef.js';
+
+const SIDEBAR_STORAGE_KEY = 'tutomanthra:teacher-sidebar-open';
 
 const TEACHER_NAV_ITEMS = [
   {
@@ -24,8 +26,41 @@ const TEACHER_NAV_ITEMS = [
 
 export default function TeacherLayout({ activeTab, onSelectTab, children }) {
   const { user, logout } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileSidebarOpen]);
+
+  const handleToggleSidebar = () => {
+    if (window.innerWidth >= 1024) {
+      setDesktopSidebarOpen((prev) => {
+        const next = !prev;
+        try {
+          window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+    } else {
+      setMobileSidebarOpen((prev) => !prev);
+    }
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -42,15 +77,17 @@ export default function TeacherLayout({ activeTab, onSelectTab, children }) {
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#FFDDB0]/80 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            {/* Mobile menu trigger */}
+            {/* Sidebar toggle (desktop & mobile) */}
             <button
               type="button"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 rounded-xl text-gray-600 hover:bg-[#FFDDB0]/40 transition-colors"
-              aria-label="Toggle menu"
+              onClick={handleToggleSidebar}
+              className="p-2 rounded-xl text-gray-600 hover:bg-[#FFDDB0]/40 transition-colors cursor-pointer"
+              aria-label="Toggle workspace navigation"
+              aria-expanded={desktopSidebarOpen || mobileSidebarOpen}
+              title="Toggle Workspace Navigation"
             >
-              <span className="material-symbols-outlined text-2xl">
-                {sidebarOpen ? 'close' : 'menu'}
+              <span className="material-symbols-outlined text-2xl transition-transform duration-200">
+                {mobileSidebarOpen ? 'close' : 'menu'}
               </span>
             </button>
 
@@ -99,10 +136,23 @@ export default function TeacherLayout({ activeTab, onSelectTab, children }) {
 
       {/* Main Body */}
       <div className="flex-1 flex max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-6">
+        {/* Mobile Backdrop */}
+        {mobileSidebarOpen && (
+          <div
+            onClick={() => setMobileSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px] lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+
         {/* Sidebar Navigation */}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/95 backdrop-blur-md border-r border-[#FFDDB0] p-4 flex flex-col justify-between transform transition-transform duration-200 ease-in-out lg:relative lg:translate-x-0 lg:z-0 lg:border-r-0 lg:p-0 lg:bg-transparent ${
-            sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+          className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/95 backdrop-blur-md border-r border-[#FFDDB0] p-4 flex flex-col justify-between transform transition-all duration-250 ease-in-out lg:relative lg:z-0 lg:border-r-0 lg:p-0 lg:bg-transparent ${
+            mobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+          } ${
+            desktopSidebarOpen
+              ? 'lg:translate-x-0 lg:w-64 lg:opacity-100'
+              : 'lg:hidden'
           }`}
         >
           <div className="space-y-1">
@@ -117,7 +167,7 @@ export default function TeacherLayout({ activeTab, onSelectTab, children }) {
                   type="button"
                   onClick={() => {
                     onSelectTab?.(item.id);
-                    setSidebarOpen(false);
+                    setMobileSidebarOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left cursor-pointer ${
                     isActive

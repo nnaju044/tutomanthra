@@ -66,4 +66,28 @@ adminSessionRouter.delete(
   deleteSession,
 );
 
+import {
+  initiatePresentationUpload,
+  completePresentationUpload,
+  getAdminPresentationMetadata,
+  getAdminPresentationSignedUrl,
+  deleteAdminPresentation,
+} from '../controllers/presentation.controller.js';
+
+// Presentation upload & management routes for a session
+adminSessionRouter.post(
+  '/:id/presentation/initiate',
+  initiatePresentationUpload,
+);
+adminSessionRouter.post(
+  '/:id/presentation/complete',
+  completePresentationUpload,
+);
+adminSessionRouter.get('/:id/presentation', getAdminPresentationMetadata);
+adminSessionRouter.get(
+  '/:id/presentation/signed-url',
+  getAdminPresentationSignedUrl,
+);
+adminSessionRouter.delete('/:id/presentation', deleteAdminPresentation);
+
 export default adminSessionRouter;

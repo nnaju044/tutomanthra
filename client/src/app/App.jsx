@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthProvider } from '../context/AuthContext.jsx';
 import { useAuth } from '../context/authContextDef.js';
+import { buildPath, parseRoute } from '../utils/router.js';
 import LoginPage from '../pages/LoginPage.jsx';
 import AdminLayout from '../components/layout/AdminLayout.jsx';
 import TeacherLayout from '../components/layout/TeacherLayout.jsx';
@@ -20,6 +21,10 @@ import SettingsPage from '../pages/SettingsPage.jsx';
 
 // Teacher Pages
 import TeacherDashboard from '../pages/TeacherDashboard.jsx';
+import TeacherClassSelection from '../pages/TeacherClassSelection.jsx';
+import TeacherSubjectSelection from '../pages/TeacherSubjectSelection.jsx';
+import TeacherChapterSelection from '../pages/TeacherChapterSelection.jsx';
+import TeacherSessionSelection from '../pages/TeacherSessionSelection.jsx';
 import TeacherCurriculumBrowser from '../pages/TeacherCurriculumBrowser.jsx';
 import TeacherSessionDetails from '../pages/TeacherSessionDetails.jsx';
 import TeacherLiveClassroom from '../pages/TeacherLiveClassroom.jsx';
@@ -29,30 +34,58 @@ import StudentJoinPage from '../pages/StudentJoinPage.jsx';
 
 function AppContent() {
   const { user, loading, isAuthenticated } = useAuth();
-  const [currentTab, setCurrentTab] = useState('dashboard');
-  const [navigationParams, setNavigationParams] = useState({});
+  const [locationState, setLocationState] = useState(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+  }));
 
   // Active classroom state for live session
   const [activeClassroomData, setActiveClassroomData] = useState(null);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      setLocationState({
+        pathname: window.location.pathname,
+        search: window.location.search,
+      });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   // Check if current browser route is the student join page (/join or ?token=...)
   const isJoinRoute =
-    window.location.pathname === '/join' ||
-    window.location.pathname.startsWith('/join') ||
-    window.location.search.includes('token=');
+    locationState.pathname === '/join' ||
+    locationState.pathname.startsWith('/join') ||
+    locationState.search.includes('token=');
 
   if (isJoinRoute) {
     return <StudentJoinPage />;
   }
 
+  const role = user?.role === 'teacher' ? 'teacher' : 'admin';
+  const { tab: currentTab, params: navigationParams } = parseRoute(
+    locationState.pathname,
+    locationState.search,
+    role,
+  );
+
   const handleNavigate = (tab, params = {}) => {
-    setNavigationParams(params);
-    setCurrentTab(tab);
+    const targetUrl = buildPath(tab, params, role);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (targetUrl !== currentUrl) {
+      window.history.pushState({}, '', targetUrl);
+    }
+    const [nextPathname, nextSearch = ''] = targetUrl.split('?');
+    setLocationState({
+      pathname: nextPathname,
+      search: nextSearch ? `?${nextSearch}` : '',
+    });
   };
 
   const handleLaunchClassroom = (classroomPayload) => {
     setActiveClassroomData(classroomPayload);
-    setCurrentTab('classroom');
+    handleNavigate('classroom');
   };
 
   if (loading) {
@@ -85,10 +118,134 @@ function AppContent() {
       switch (currentTab) {
         case 'dashboard':
           return <TeacherDashboard onNavigate={handleNavigate} />;
+        case 'classes':
+          return (
+            <TeacherClassSelection
+              boardId={navigationParams.boardId}
+              boardName={navigationParams.boardName}
+              onBack={() => handleNavigate('dashboard')}
+              onSelectClass={({ classId, className }) =>
+                handleNavigate('subjects', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId,
+                  className,
+                })
+              }
+            />
+          );
+        case 'subjects':
+          return (
+            <TeacherSubjectSelection
+              boardId={navigationParams.boardId}
+              boardName={navigationParams.boardName}
+              classId={navigationParams.classId}
+              className={navigationParams.className}
+              onBackToBoards={() => handleNavigate('dashboard')}
+              onBackToClasses={() =>
+                handleNavigate('classes', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                })
+              }
+              onSelectSubject={({ subjectId, subjectName }) =>
+                handleNavigate('chapters', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId: navigationParams.classId,
+                  className: navigationParams.className,
+                  subjectId,
+                  subjectName,
+                })
+              }
+            />
+          );
+        case 'chapters':
+          return (
+            <TeacherChapterSelection
+              boardId={navigationParams.boardId}
+              boardName={navigationParams.boardName}
+              classId={navigationParams.classId}
+              className={navigationParams.className}
+              subjectId={navigationParams.subjectId}
+              subjectName={navigationParams.subjectName}
+              onBackToBoards={() => handleNavigate('dashboard')}
+              onBackToClasses={() =>
+                handleNavigate('classes', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                })
+              }
+              onBackToSubjects={() =>
+                handleNavigate('subjects', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId: navigationParams.classId,
+                  className: navigationParams.className,
+                })
+              }
+              onSelectChapter={({ chapterId, chapterName }) =>
+                handleNavigate('sessions', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId: navigationParams.classId,
+                  className: navigationParams.className,
+                  subjectId: navigationParams.subjectId,
+                  subjectName: navigationParams.subjectName,
+                  chapterId,
+                  chapterName,
+                })
+              }
+            />
+          );
+        case 'sessions':
+          return (
+            <TeacherSessionSelection
+              boardName={navigationParams.boardName}
+              className={navigationParams.className}
+              subjectName={navigationParams.subjectName}
+              chapterId={navigationParams.chapterId}
+              chapterName={navigationParams.chapterName}
+              onBackToBoards={() => handleNavigate('dashboard')}
+              onBackToClasses={() =>
+                handleNavigate('classes', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                })
+              }
+              onBackToSubjects={() =>
+                handleNavigate('subjects', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId: navigationParams.classId,
+                  className: navigationParams.className,
+                })
+              }
+              onBackToChapters={() =>
+                handleNavigate('chapters', {
+                  boardId: navigationParams.boardId,
+                  boardName: navigationParams.boardName,
+                  classId: navigationParams.classId,
+                  className: navigationParams.className,
+                  subjectId: navigationParams.subjectId,
+                  subjectName: navigationParams.subjectName,
+                })
+              }
+              onSelectSession={(sessId) =>
+                handleNavigate('session-details', {
+                  ...navigationParams,
+                  sessionId: sessId,
+                })
+              }
+            />
+          );
         case 'curriculum':
           return (
             <TeacherCurriculumBrowser
               initialBoardId={navigationParams.boardId}
+              initialClassId={navigationParams.classId}
+              initialSubjectId={navigationParams.subjectId}
+              initialChapterId={navigationParams.chapterId}
               onSelectSession={(sessId) =>
                 handleNavigate('session-details', { sessionId: sessId })
               }
@@ -98,7 +255,11 @@ function AppContent() {
           return (
             <TeacherSessionDetails
               sessionId={navigationParams.sessionId}
-              onBack={() => handleNavigate('curriculum')}
+              onBack={() =>
+                navigationParams.chapterId
+                  ? handleNavigate('sessions', navigationParams)
+                  : handleNavigate('curriculum')
+              }
               onLaunchClassroom={handleLaunchClassroom}
             />
           );

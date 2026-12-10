@@ -111,6 +111,14 @@ const SessionSchema = new mongoose.Schema(
       type: [TrajectoryPhaseSchema],
       default: [],
     },
+    presentation: {
+      originalFilename: { type: String, trim: true },
+      storagePath: { type: String, trim: true },
+      mimeType: { type: String, trim: true },
+      fileSize: { type: Number },
+      uploadedAt: { type: Date },
+      uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
   },
   {
     timestamps: true,

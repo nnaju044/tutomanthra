@@ -3,6 +3,11 @@ import {
   getTeacherSessionsByChapter,
   getTeacherSessionById,
 } from '../controllers/session.controller.js';
+import { getTeacherPresentationSignedUrl } from '../controllers/presentation.controller.js';
+import {
+  getTeacherWorkspace,
+  saveTeacherWorkspace,
+} from '../controllers/teacher-workspace.controller.js';
 import { authenticate, requireRole } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { objectIdSchema } from '@tutomanthra/shared';
@@ -28,6 +33,25 @@ sessionRouter.get(
   '/sessions/:id',
   validate(sessionParamSchema, 'params'),
   getTeacherSessionById,
+);
+
+// GET /api/v1/sessions/:id/presentation/signed-url
+sessionRouter.get(
+  '/sessions/:id/presentation/signed-url',
+  validate(sessionParamSchema, 'params'),
+  getTeacherPresentationSignedUrl,
+);
+
+// GET & PUT /api/v1/sessions/:id/workspace
+sessionRouter.get(
+  '/sessions/:id/workspace',
+  validate(sessionParamSchema, 'params'),
+  getTeacherWorkspace,
+);
+sessionRouter.put(
+  '/sessions/:id/workspace',
+  validate(sessionParamSchema, 'params'),
+  saveTeacherWorkspace,
 );
 
 export default sessionRouter;
