@@ -6,6 +6,7 @@ import FloatingLessonTimer from '../components/common/FloatingLessonTimer.jsx';
 import SessionPresentationViewer from '../components/common/SessionPresentationViewer.jsx';
 import PresentationAnnotationOverlay from '../components/common/PresentationAnnotationOverlay.jsx';
 import SessionWhiteboard from '../components/common/SessionWhiteboard.jsx';
+import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 
 export default function TeacherSessionDetails({
   sessionId,
@@ -205,15 +206,19 @@ export default function TeacherSessionDetails({
       </div>
 
       {/* Full-Width Session Presentation Viewer + Annotation Overlay */}
-      <PresentationAnnotationOverlay sessionId={sessionId}>
-        <SessionPresentationViewer
-          sessionId={sessionId}
-          presentation={session.presentation}
-        />
-      </PresentationAnnotationOverlay>
+      <ErrorBoundary fallbackMessage="Presentation viewer encountered an error.">
+        <PresentationAnnotationOverlay sessionId={sessionId}>
+          <SessionPresentationViewer
+            sessionId={sessionId}
+            presentation={session.presentation}
+          />
+        </PresentationAnnotationOverlay>
+      </ErrorBoundary>
 
       {/* Interactive Excalidraw Whiteboard */}
-      <SessionWhiteboard sessionId={sessionId} />
+      <ErrorBoundary fallbackMessage="Interactive whiteboard encountered an error.">
+        <SessionWhiteboard sessionId={sessionId} />
+      </ErrorBoundary>
 
       {/* Primary Teacher Delivery Deck & Lesson Plan Highlights */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -241,7 +246,7 @@ export default function TeacherSessionDetails({
             <p className="text-xs text-gray-600 mt-1 leading-relaxed">
               {primaryPresentation
                 ? primaryPresentation.description ||
-                  'Prepared classroom deck ready for teacher delivery.'
+                'Prepared classroom deck ready for teacher delivery.'
                 : 'No presentation URL has been linked to this session by the curriculum admin yet.'}
             </p>
           </div>
@@ -393,13 +398,12 @@ export default function TeacherSessionDetails({
                         {phase.title}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                          phase.type === 'game'
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${phase.type === 'game'
                             ? 'bg-amber-100 text-amber-800 border-amber-200'
                             : phase.type === 'assessment'
                               ? 'bg-purple-100 text-purple-800 border-purple-200'
                               : 'bg-[#CFEBFF] text-[#292929] border-[#CFEBFF]'
-                        }`}
+                          }`}
                       >
                         {phase.type}
                       </span>

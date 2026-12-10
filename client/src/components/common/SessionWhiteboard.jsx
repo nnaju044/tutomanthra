@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import { apiRequest } from '../../services/api.js';
+import ErrorBoundary from './ErrorBoundary.jsx';
 
 export default function SessionWhiteboard({ sessionId }) {
   const [initialData, setInitialData] = useState(null);
@@ -142,11 +143,13 @@ export default function SessionWhiteboard({ sessionId }) {
         </div>
       ) : (
         <div className={expanded ? 'flex-1 w-full' : 'w-full h-[520px]'}>
-          <Excalidraw
-            key={`${sessionId}-${loaded}`}
-            initialData={initialData}
-            onChange={handleChange}
-          />
+          <ErrorBoundary fallbackMessage="Interactive whiteboard failed to initialize.">
+            <Excalidraw
+              key={`${sessionId}-${loaded}`}
+              initialData={initialData}
+              onChange={handleChange}
+            />
+          </ErrorBoundary>
         </div>
       )}
     </div>
